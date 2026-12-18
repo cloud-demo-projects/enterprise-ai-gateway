@@ -14,5 +14,6 @@ general_settings:
 
 litellm_settings:
   set_verbose: false
-  # Retain spend/usage accounting while avoiding prompt and completion logging.
-  turn_off_message_logging: true
+  # Allow the callback to receive the full completion.
+  turn_off_message_logging: false
+  callbacks: src.logger.response_logger.response_logger

@@ -48,7 +48,7 @@ Validate Compose configuration and start the services:
 
 ```powershell
 docker compose --env-file .env config --quiet
-docker compose up -d
+docker compose up -d --build
 docker compose ps
 ```
 
@@ -152,13 +152,22 @@ when you no longer need the local credentials.
 - Only LiteLLM is host-published and it is bound to loopback. PostgreSQL is on
   a private Compose network; the gateway has a separate network for Azure
   OpenAI egress.
-- LiteLLM stores keys, budgets, and usage data in PostgreSQL. Prompt/response
-  message logging is disabled in the LiteLLM configuration; usage accounting
-  remains enabled.
+- LiteLLM stores keys, budgets, and usage data in PostgreSQL. The custom
+  callback writes successful responses as indented JSON to container stdout.
+  View them with `docker compose logs -f --no-log-prefix litellm`.
+  Responses may contain sensitive text and tool arguments. The callback
+  omits request metadata, but global message redaction is off, so other
+  integrations may also receive prompts and completions. To restore redaction,
+  remove the callback and set `turn_off_message_logging: true` in
+  `config/litellm/config.yaml`, then rebuild with `docker compose up -d --build litellm`.
 - The administrator key is provisioned from the local environment and is not
   intended for client applications. Restrict key-generation permissions to
   local operators.
 - Review logs with `docker compose logs`; never include authorization headers
   or `.env` contents in shared logs or support requests.
-- The LiteLLM image is pinned to `main-v1.74.9-stable`; PostgreSQL is pinned to
+- Compose builds `enterprise-ai-gateway:local` from the Dockerfile. It packages
+  the Python hooks in `src/` and the proxy configuration. Run
+  `docker compose up -d --build litellm` after editing either. Compose injects
+  secrets at runtime. The build context excludes `.env`.
+- The LiteLLM base image is pinned to `1.113.7`; PostgreSQL is pinned to
   `16.4-alpine`. Review and deliberately update these tags during maintenance.

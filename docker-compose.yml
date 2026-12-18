@@ -19,7 +19,11 @@ services:
     stop_grace_period: 30s
 
   litellm:
-    image: ghcr.io/berriai/litellm:1.113.7
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: enterprise-ai-gateway:local
+    pull_policy: build
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
@@ -30,8 +34,6 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:?Set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
     ports:
       - "127.0.0.1:4000:4000"
-    volumes:
-      - ./config/litellm/config.yaml:/app/config.yaml:ro
     networks:
       - database
       - upstream

@@ -1,0 +1,8 @@
+**
+!Dockerfile
+!src/
+!src/*.py
+!src/requirements.txt
+!config/
+!config/litellm/
+!config/litellm/config.yaml
