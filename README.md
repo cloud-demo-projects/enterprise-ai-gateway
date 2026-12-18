@@ -147,19 +147,40 @@ docker compose down --volumes
 The second command is destructive and cannot be undone. Remove `.env` manually
 when you no longer need the local credentials.
 
+## Gateway logs
+
+Run `docker compose up -d --build litellm` to apply the logger, then
+`docker compose logs -f --no-log-prefix litellm` to follow stdout.
+Each `llm_completion` JSON line describes a successful or failed model call.
+It includes UTC time, correlation ID, application, model, provider, latency
+in milliseconds, token counts, USD cost and error type when available.
+Missing measurements are null. Retries may produce multiple events.
+
+Send `X-Application-Name: meal-intelligence-coach` and an opaque
+`X-Correlation-ID` with chat requests. The gateway generates a UUID when
+the ID is missing or invalid and returns it in `X-Correlation-ID` when the
+proxy response hook runs. Labels start with a letter or digit and accept
+ASCII letters, digits, dots, underscores, colons and hyphens up to 128
+characters. Application falls back to the key alias or `unknown`.
+These labels are caller supplied. Keep personal data and secrets out of
+them and use authenticated key identity for billing.
+
+LiteLLM message redaction is enabled. For synthetic debugging only, set
+`LOG_LLM_REQUEST=true` or `LOG_LLM_RESPONSE=true` in `.env` and recreate
+the gateway. Both default to false. These independent hooks write separate
+`llm_request` (messages, including any images) and `llm_response` (choices
+from non-streaming chat responses) lines. They may expose sensitive data.
+Turn both off and recreate the gateway after debugging.
+
+Run the callback tests against the built image in PowerShell with
+`Get-Content -Raw tests/test_response_logger.py | docker run --rm -i --network none -e LITELLM_LOCAL_MODEL_COST_MAP=True --entrypoint python enterprise-ai-gateway:local -`.
+
 ## Operational notes
 
 - Only LiteLLM is host-published and it is bound to loopback. PostgreSQL is on
   a private Compose network; the gateway has a separate network for Azure
   OpenAI egress.
-- LiteLLM stores keys, budgets, and usage data in PostgreSQL. The custom
-  callback writes successful responses as indented JSON to container stdout.
-  View them with `docker compose logs -f --no-log-prefix litellm`.
-  Responses may contain sensitive text and tool arguments. The callback
-  omits request metadata, but global message redaction is off, so other
-  integrations may also receive prompts and completions. To restore redaction,
-  remove the callback and set `turn_off_message_logging: true` in
-  `config/litellm/config.yaml`, then rebuild with `docker compose up -d --build litellm`.
+- LiteLLM stores keys, budgets, and usage data in PostgreSQL.
 - The administrator key is provisioned from the local environment and is not
   intended for client applications. Restrict key-generation permissions to
   local operators.

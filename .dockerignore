@@ -2,6 +2,8 @@
 !Dockerfile
 !src/
 !src/*.py
+!src/logger/
+!src/logger/*.py
 !src/requirements.txt
 !config/
 !config/litellm/

@@ -27,6 +27,8 @@ services:
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
+      LOG_LLM_REQUEST: ${LOG_LLM_REQUEST:-false}
+      LOG_LLM_RESPONSE: ${LOG_LLM_RESPONSE:-false}
       AZURE_API_BASE: ${AZURE_API_BASE:?Set AZURE_API_BASE in .env}
       AZURE_OPENAI_MODEL: ${AZURE_OPENAI_MODEL:?Set AZURE_OPENAI_MODEL in .env}
       AZURE_API_VERSION: ${AZURE_API_VERSION:?Set AZURE_API_VERSION in .env}
