@@ -86,7 +86,7 @@ gateway calls. For example, set it for the current PowerShell session and send
 a chat completion (this makes an Azure OpenAI request and may incur charges):
 
 ```powershell
-$env:LITELLM_VIRTUAL_KEY = 'sk-XVh7BhwWaHSmlkFxxKZU4Q'
+$env:LITELLM_VIRTUAL_KEY = '<generated-key>'
 curl.exe --fail-with-body --silent --show-error `
   -X POST http://127.0.0.1:4000/v1/chat/completions `
   -H "Authorization: Bearer $env:LITELLM_VIRTUAL_KEY" `
@@ -110,7 +110,7 @@ The helper checks readiness, missing-key rejection, and invalid-key rejection.
 To also validate a generated client key against the model-list endpoint:
 
 ```powershell
-$env:LITELLM_VIRTUAL_KEY = 'sk-XVh7BhwWaHSmlkFxxKZU4Q'
+$env:LITELLM_VIRTUAL_KEY = '<generated-key>'
 python scripts/smoke-test.py
 ```
 
