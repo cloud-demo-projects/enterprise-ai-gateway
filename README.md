@@ -1,2 +1,164 @@
-# enterprise-ai-gateway
-enterprise level ai gateway
+# Enterprise AI Gateway
+
+Local OpenAI-compatible API gateway using LiteLLM Proxy, Azure OpenAI, virtual
+keys, and PostgreSQL. This repository does not provision or deploy Azure
+resources; use an existing Azure OpenAI resource and deployment.
+
+## Requirements
+
+- Docker Engine/Desktop with the Compose v2 plugin
+- Python 3.10+ for the smoke-test helper
+- An Azure OpenAI endpoint, API key, API version, and deployed model
+
+## Configure
+
+From the repository root, copy the template and edit `.env`:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Replace every placeholder in `.env`. Generate a unique gateway administrator
+key and PostgreSQL password locally; these commands print random values (do not
+commit them):
+
+```powershell
+python -c "import secrets; print('sk-' + secrets.token_urlsafe(32))"
+python -c "import secrets; print(secrets.token_urlsafe(24))"
+```
+
+Set the generated values as `LITELLM_MASTER_KEY` and `POSTGRES_PASSWORD`.
+Use the URL-safe password as shown (letters, digits, `_`, `-`) so the
+PostgreSQL connection URL remains valid. Set:
+
+- `AZURE_API_BASE` to your Azure OpenAI resource endpoint, e.g.
+  `https://your-resource.openai.azure.com`
+- `AZURE_OPENAI_MODEL` to `azure/<your-deployment-name>` (the deployment name
+  configured in Azure)
+- `AZURE_API_VERSION` to an API version supported by your Azure resource
+- `AZURE_API_KEY` to the resource key
+
+`.env` is ignored by Git. Never put real credentials in `.env.example`, source
+control, issue reports, or shell transcripts. Local Docker administrators can
+inspect container environment variables, so restrict access to this machine.
+
+## Start
+
+Validate Compose configuration and start the services:
+
+```powershell
+docker compose --env-file .env config --quiet
+docker compose up -d
+docker compose ps
+```
+
+PostgreSQL has a health check and LiteLLM waits for it before starting. The
+gateway is published only on `127.0.0.1:4000`; PostgreSQL is not published to
+the host. The named `postgres_data` volume persists across ordinary stops and
+container recreation. LiteLLM's readiness health check is
+`http://127.0.0.1:4000/health/readiness`.
+
+Follow startup logs if needed:
+
+```powershell
+docker compose logs -f litellm
+```
+
+## Create and use a virtual key
+
+Use the administrator key from `.env` to create a client key restricted to
+the `azure-chat` model alias. The example applies a $5 spend budget plus
+per-minute request and token limits:
+
+```powershell
+$admin = (Get-Content .env | Where-Object { $_ -like 'LITELLM_MASTER_KEY=*' }) -replace '^LITELLM_MASTER_KEY=', ''
+curl.exe --fail-with-body --silent --show-error `
+  -X POST http://127.0.0.1:4000/key/generate `
+  -H "Authorization: Bearer $admin" `
+  -H "Content-Type: application/json" `
+  -d '{"models":["azure-chat"],"max_budget":5,"rpm_limit":60,"tpm_limit":10000}'
+```
+
+The response contains the newly generated virtual key. Store it securely: it is
+a client credential and should not be committed or pasted into logs. The
+administrator key is for management only; use the generated virtual key for
+gateway calls. For example, set it for the current PowerShell session and send
+a chat completion (this makes an Azure OpenAI request and may incur charges):
+
+```powershell
+$env:LITELLM_VIRTUAL_KEY = 'sk-XVh7BhwWaHSmlkFxxKZU4Q'
+curl.exe --fail-with-body --silent --show-error `
+  -X POST http://127.0.0.1:4000/v1/chat/completions `
+  -H "Authorization: Bearer $env:LITELLM_VIRTUAL_KEY" `
+  -H "Content-Type: application/json" `
+  -d '{"model":"azure-chat","messages":[{"role":"user","content":"Reply with OK"}]}'
+```
+
+The LiteLLM admin API also supports virtual-key inspection and revocation
+through `POST /key/info` and `POST /key/delete`, authenticated with the
+administrator key. Rotate client keys independently from the Azure credential.
+
+## Test
+
+Run local readiness and authentication-rejection checks:
+
+```powershell
+python scripts/smoke-test.py
+```
+
+The helper checks readiness, missing-key rejection, and invalid-key rejection.
+To also validate a generated client key against the model-list endpoint:
+
+```powershell
+$env:LITELLM_VIRTUAL_KEY = 'sk-XVh7BhwWaHSmlkFxxKZU4Q'
+python scripts/smoke-test.py
+```
+
+To confirm live Azure routing, use the chat-completion example above; it sends
+a billable upstream request. Additional direct probes:
+
+```powershell
+curl.exe --fail-with-body http://127.0.0.1:4000/health/readiness
+curl.exe --fail-with-body http://127.0.0.1:4000/health/liveliness
+curl.exe -i http://127.0.0.1:4000/v1/models
+```
+
+The last request deliberately has no key and should return HTTP 401. The
+administrator key can list models with `Authorization: Bearer <admin-key>`,
+but ordinary clients should use their scoped virtual key.
+
+## Stop, restart, and reset
+
+Stop containers without deleting persistent PostgreSQL data:
+
+```powershell
+docker compose down
+```
+
+Start them again with `docker compose up -d`. To permanently remove the local
+database, including virtual keys and usage records, stop the stack and remove
+the named volume:
+
+```powershell
+docker compose down
+docker compose down --volumes
+```
+
+The second command is destructive and cannot be undone. Remove `.env` manually
+when you no longer need the local credentials.
+
+## Operational notes
+
+- Only LiteLLM is host-published and it is bound to loopback. PostgreSQL is on
+  a private Compose network; the gateway has a separate network for Azure
+  OpenAI egress.
+- LiteLLM stores keys, budgets, and usage data in PostgreSQL. Prompt/response
+  message logging is disabled in the LiteLLM configuration; usage accounting
+  remains enabled.
+- The administrator key is provisioned from the local environment and is not
+  intended for client applications. Restrict key-generation permissions to
+  local operators.
+- Review logs with `docker compose logs`; never include authorization headers
+  or `.env` contents in shared logs or support requests.
+- The LiteLLM image is pinned to `main-v1.74.9-stable`; PostgreSQL is pinned to
+  `16.4-alpine`. Review and deliberately update these tags during maintenance.

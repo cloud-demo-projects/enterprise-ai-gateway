@@ -1,0 +1,18 @@
+model_list:
+  - model_name: azure-chat
+    litellm_params:
+      # Set AZURE_OPENAI_MODEL to the Azure LiteLLM model identifier, e.g.
+      # azure/my-deployment. The deployment name is not a credential.
+      model: os.environ/AZURE_OPENAI_MODEL
+      api_base: os.environ/AZURE_API_BASE
+      api_key: os.environ/AZURE_API_KEY
+      api_version: os.environ/AZURE_API_VERSION
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+
+litellm_settings:
+  set_verbose: false
+  # Retain spend/usage accounting while avoiding prompt and completion logging.
+  turn_off_message_logging: true
