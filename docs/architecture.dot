@@ -1,0 +1,39 @@
+digraph gateway {
+  graph [newrank=true, bgcolor="#F7FAFC", pad=0.32, nodesep=0.45, ranksep=0.4,
+         fontname="Arial Bold", fontsize=21, fontcolor="#142F49",
+         label="Enterprise AI Gateway    /    Chat request flow", labelloc=t, labeljust=l]
+  node [shape=box, style="rounded,filled", fontname="Arial", fontsize=12,
+        color="#B5CDDD", fillcolor=white, fontcolor="#173853", margin="0.22,0.13", width=2.75]
+  edge [fontname="Arial", fontsize=10, color="#50738C", fontcolor="#385974", arrowsize=0.7, penwidth=1.3]
+  client [label="OpenAI-compatible client\nVirtual API key", fillcolor="#163650", fontcolor=white, color="#163650"]
+  subgraph cluster_proxy {
+    label="LiteLLM proxy"
+    fontsize=15; style="rounded,filled"; fillcolor="#EAF3FA"; color="#A1BFD6"; margin=20
+    auth [label="01    Authenticate request\nKey access and budgets"]
+    context [label="02    Request context\nApplication and correlation ID"]
+    input [label="03    Input guardrails\nPII masking and injection checks\nSize and token limits"]
+    route [label="04    Route by model alias\nazure-chat", fillcolor="#146A85", color="#146A85", fontcolor=white]
+    output [label="05    Output guardrails\nValidate requested JSON format"]
+    reply [label="06    Return response\nX-Correlation-ID"]
+    auth -> context -> input -> route
+    route -> output [style=invis,weight=20]
+    output -> reply
+  }
+  db [shape=cylinder, style=filled, label="PostgreSQL\nVirtual keys, budgets, usage\nPrivate Docker network",fillcolor="#E0F5EF",color="#69B6A1"]
+  azure [label="Azure OpenAI\nConfigured deployment", fillcolor="#DDEAFF",color="#77A9E8"]
+  logs [label="Container stdout\nStructured JSON events\nContent logging off by default",fillcolor="#E0F5EF",color="#69B6A1"]
+  error [label="Input rejected\nHTTP 400 or 413",fillcolor="#FFF1E3",color="#DA9A61"]
+  {rank=same;auth;db}
+  {rank=same;error;input}
+  {rank=same;route;azure}
+  {rank=same;reply;logs}
+  client -> auth [label="  POST /v1/chat/completions   ·   127.0.0.1:4000"]
+  auth -> db [dir=both, label="     key check     ",color="#308873"]
+  route -> azure [label="     model call     "]
+  azure -> output [label="  completion"]
+  error -> input [dir=back,style=dashed,color="#B56428",label="  blocked  "]
+  invalid [label="Invalid structured output\nHTTP 502",fillcolor="#FFF1E3",color="#DA9A61"]
+  {rank=same;output;invalid}
+  output -> invalid [style=dashed,color="#B56428",constraint=false]
+  reply -> logs [style=dashed,color="#308873",label="  telemetry  "]
+}

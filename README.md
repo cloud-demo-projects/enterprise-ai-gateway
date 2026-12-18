@@ -4,6 +4,25 @@ Local OpenAI-compatible API gateway using LiteLLM Proxy, Azure OpenAI, virtual
 keys, and PostgreSQL. This repository does not provision or deploy Azure
 resources; use an existing Azure OpenAI resource and deployment.
 
+## Architecture
+
+![Chat requests through LiteLLM, PostgreSQL, guardrails and Azure OpenAI](docs/architecture.svg)
+
+[PNG](docs/architecture.png) · [Editable Graphviz source](docs/architecture.dot)
+
+<details>
+<summary>Phase 4 proposal — workload routing, retries, fallback and Redis</summary>
+
+The checked-in configuration uses a single `azure-chat` route. This design
+extends the flow between input and output checks. Personalized requests
+bypass Redis. Only explicitly opted-in public FAQ requests can use it.
+
+![Proposed cache and model routing flow](docs/phase-4.svg)
+
+[PNG](docs/phase-4.png) · [Editable Graphviz source](docs/phase-4.dot)
+
+</details>
+
 ## Requirements
 
 - Docker Engine/Desktop with the Compose v2 plugin
