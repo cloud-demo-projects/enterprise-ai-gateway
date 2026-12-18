@@ -147,6 +147,65 @@ docker compose down --volumes
 The second command is destructive and cannot be undone. Remove `.env` manually
 when you no longer need the local credentials.
 
+## Chat guardrails
+
+The callback list in `config/litellm/config.yaml` runs in this order.
+
+1. [RequestContext](src/context/request_context.py) sets the correlation ID and application name.
+2. [GuardrailHook](src/guardrails/guardrail_hook.py) applies the [policies](src/guardrails/policies.py) to inputs and validates structured
+   outputs before returning them. It emits its own rejection events.
+3. [ResponseLogger](src/logger/response_logger.py) records telemetry and optional debug content.
+
+Keep the guardrail ahead of content logging. Removing the response logger
+leaves both input and output checks active.
+
+The gateway checks chat completion messages before forwarding them or
+writing debug request logs. It replaces common email addresses and phone
+numbers with `[EMAIL]` and `[PHONE]`. It rejects common English instructions
+to override prior rules or reveal system prompts. These are pattern checks.
+They can miss sensitive data or attacks and can flag legitimate content.
+They do not inspect image pixels, tool arguments, other API formats, or
+model output for PII. Keep content logging disabled for real user data.
+
+| Compose setting | Default | Scope |
+|---|---:|---|
+| `GATEWAY_MAX_REQUEST_MB` | 12 | MiB of serialized request JSON, including base64 photos |
+| `GATEWAY_MAX_INPUT_TOKENS` | 16000 | Estimated GPT-4o text tokens including tool definitions and response format |
+| `GATEWAY_MAX_OUTPUT_TOKENS` | 4096 | Default and ceiling for a single completion |
+
+Set positive integers in `.env` and recreate LiteLLM after changing them.
+Image tokens are excluded. The size check runs after parsing, so use an
+ingress body limit as well for public deployments. Supported multipart
+inputs are text and image URLs. Requests must use one completion.
+
+For non-streaming requests, send `response_format={"type":"json_object"}`
+to require a JSON object or use a schema, for example
+
+```json
+{
+  "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "score",
+      "schema": {
+        "type": "object",
+        "properties": {"score": {"type": "integer", "minimum": 1, "maximum": 10}},
+        "required": ["score"],
+        "additionalProperties": false
+      }
+    }
+  }
+}
+```
+
+The gateway supports a subset of JSON Schema including primitive types,
+objects, arrays, bounds, enums and constants. It rejects references,
+regular expressions, combinators and structured streaming requests.
+Invalid structured output fails with HTTP 502. Input policy violations
+return 400 or 413. Look for `guardrail_rejection` events with the request
+correlation ID. Run guardrail tests with the same Docker command below,
+substituting `tests/test_guardrails.py` for the logger test file.
+
 ## Gateway logs
 
 Run `docker compose up -d --build litellm` to apply the logger, then

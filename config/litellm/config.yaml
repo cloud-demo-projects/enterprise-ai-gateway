@@ -15,4 +15,8 @@ general_settings:
 litellm_settings:
   set_verbose: false
   turn_off_message_logging: true
-  callbacks: src.logger.response_logger.response_logger
+  # Establish correlation first, then enforce policy before content logging.
+  callbacks:
+    - src.context.request_context.request_context
+    - src.guardrails.guardrail_hook.guardrail_hook
+    - src.logger.response_logger.response_logger

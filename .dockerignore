@@ -2,6 +2,10 @@
 !Dockerfile
 !src/
 !src/*.py
+!src/context/
+!src/context/*.py
+!src/guardrails/
+!src/guardrails/*.py
 !src/logger/
 !src/logger/*.py
 !src/requirements.txt

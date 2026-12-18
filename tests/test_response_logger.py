@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from unittest.mock import patch
 from uuid import UUID
 
+from src.context.request_context import request_context
 from src.logger.response_logger import response_logger as hook
 
 
@@ -26,12 +27,13 @@ class LoggerTests(unittest.IsolatedAsyncioTestCase):
             }},
             "messages": [{"role": "user", "content": "private prompt"}],
         }
+        await request_context.async_pre_call_hook(None, None, data, "completion")
         return await hook.async_pre_call_hook(None, None, data, "completion")
 
     async def test_success_and_failure(self):
         first = await self.request("req-1")
         other = await self.request("unsafe\nheader")
-        headers = await hook.async_post_call_response_headers_hook(other, None, None)
+        headers = await request_context.async_post_call_response_headers_hook(other, None, None)
         UUID(headers["X-Correlation-ID"])
         start = datetime.now()
         response = {"choices": [{"message": {"content": "private reply"}}],
